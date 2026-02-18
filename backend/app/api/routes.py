@@ -153,6 +153,10 @@ async def save_project_to_db(project: VideoProject) -> ProjectDB:
             session.add(db_wf)
 
         for sc in project.scenes:
+            sc_text_overlays = None
+            if sc.text_overlays:
+                sc_text_overlays = [to.model_dump() for to in sc.text_overlays]
+
             db_sc = SceneDB(
                 project_id=project.id,
                 scene_id=str(sc.scene_id),
@@ -162,6 +166,8 @@ async def save_project_to_db(project: VideoProject) -> ProjectDB:
                 narration_text=sc.narration_text,
                 animation_style=sc.animation_style,
                 transition=sc.transition,
+                text_overlays=sc_text_overlays,
+                image_overlays=sc.image_overlays,
             )
             session.add(db_sc)
 

@@ -85,6 +85,8 @@ class SceneDB(Base):
     narration_text = Column(Text, nullable=True)
     animation_style = Column(String(100), nullable=True)
     transition = Column(String(100), nullable=True)
+    text_overlays = Column(JSON, nullable=True)
+    image_overlays = Column(JSON, nullable=True)
 
     project = relationship("ProjectDB", back_populates="scenes")
 

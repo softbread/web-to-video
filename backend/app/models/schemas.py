@@ -65,6 +65,18 @@ class Wireframe(BaseModel):
     image_positions: List[Dict[str, Any]] = []
 
 
+class TextOverlay(BaseModel):
+    text: str
+    position: str = "bottom"  # top, center, bottom
+    font_size: int = 48
+    color: str = "white"
+    stroke_color: str = "black"
+    stroke_width: int = 2
+    animation: str = "fade"  # fade, slide-left, slide-right, none
+    start_offset: float = 0.0
+    duration: Optional[float] = None
+
+
 class Scene(BaseModel):
     scene_id: int
     start_time: float
@@ -75,6 +87,8 @@ class Scene(BaseModel):
     narration_text: Optional[str] = None
     animation_style: str
     transition: str
+    text_overlays: List[TextOverlay] = []
+    image_overlays: List[Dict[str, Any]] = []
 
 
 class DecisionLog(BaseModel):

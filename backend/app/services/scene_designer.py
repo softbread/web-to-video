@@ -1,6 +1,6 @@
 import json
 from typing import List
-from app.models.schemas import Scene, KeyFrame, Wireframe, PageType
+from app.models.schemas import Scene, KeyFrame, Wireframe, PageType, TextOverlay
 from app.services.decision_logger import DecisionLogger
 from app.services.gemini_text_generator import GeminiTextGenerator
 
@@ -47,28 +47,34 @@ class SceneDesigner:
     def _get_system_prompt(self) -> str:
         return """You are an expert video scene designer. Create detailed scene descriptions for AI video generation.
 
-Design scenes with:
-1. Detailed visual descriptions optimized for video generation
-2. Animation slide, zoom, styles (fade, morph, etc.)
-3. Transitions between scenes
-4. Timing and pacing
-5. Audio/visual synchronization hints
-6. Concise narration text for voiceover (controlled word count)
+IMPORTANT RULES:
+1. detailed_prompt should describe ONLY visual elements - colors, shapes, objects, lighting, camera movements
+2. NEVER include text, words, or typography in detailed_prompt - AI cannot render text accurately
+3. All text content (titles, headlines, CTAs) must go in text_overlays array
+4. text_overlays will be composited onto the video separately using video editing software
 
-IMPORTANT: The narration_text should be SHORT and concise for voiceover.
-- Speaking rate is approximately 2.5 words per second
-- Keep narration_text word count proportional to scene duration
-- For a 5-second scene: use about 10-12 words
-- For a 3-second scene: use about 6-8 words
-- Narration should complement visuals, not describe every detail
+Design scenes with:
+- Detailed visual descriptions (objects, colors, lighting, composition)
+- Camera movements and animation styles
+- Text overlays as separate structured data
+- Concise narration text for voiceover
+
+Speaking rate is ~2.5 words per second. Keep narration_text short.
 
 Return JSON:
 {
   "scenes": [
     {
-      "detailed_prompt": "Highly detailed prompt for video generation AI",
-      "narration_text": "Short, punchy narration for this scene (6-12 words)",
-      "animation_style": "fade-in|slide-left|zoom-in|morph|...",
+      "detailed_prompt": "Visual scene description WITHOUT any text mentions. Describe objects, lighting, colors, camera movement.",
+      "narration_text": "Short narration for voiceover (6-12 words)",
+      "text_overlays": [
+        {
+          "text": "Text to display on screen",
+          "position": "top|center|bottom",
+          "animation": "fade|slide-left|slide-right|none"
+        }
+      ],
+      "animation_style": "fade-in|slide-left|zoom-in|...",
       "transition": "dissolve|wipe|fade|cut|...",
       "duration": 4.0,
       "camera_movement": "static|pan-left|zoom-in|tilt|...",
@@ -86,14 +92,16 @@ Return JSON:
     ) -> str:
         combined_data = []
         for i, (kf, wf) in enumerate(zip(keyframes, wireframes)):
+            text_overlay_meta = kf.metadata.get("text_overlay", "")
             combined_data.append(
                 {
                     "frame_id": kf.frame_id,
-                    "keyframe_prompt": kf.prompt,
                     "keyframe_description": kf.description,
+                    "visual_elements": kf.metadata.get("visual_elements", []),
+                    "mood": kf.metadata.get("mood", "professional"),
+                    "camera_angle": kf.metadata.get("camera_angle", "medium"),
                     "wireframe_layout": wf.layout,
-                    "wireframe_elements": wf.elements,
-                    "text_overlays": wf.text_overlays,
+                    "suggested_text_overlay": text_overlay_meta,
                 }
             )
 
@@ -103,20 +111,19 @@ Return JSON:
 
         return f"""Create detailed scene descriptions for a {page_type} page video.
 
-Keyframes and Wireframes:
+Keyframes:
 {json.dumps(combined_data, indent=2)}
 
 Total Duration: {duration} seconds
 Number of Scenes: {num_scenes}
 Scene Duration: ~{scene_duration:.1f} seconds each
-Target Narration: ~{words_per_scene} words per scene (speaking rate: 2.5 words/sec)
 
-Create scenes that:
-- Expand keyframe prompts for video generation
-- Specify animations and transitions
-- Create a cohesive visual narrative
-- Are optimized for MiniMax video generation API
-- Include SHORT narration_text (~{words_per_scene} words) for voiceover"""
+REMEMBER:
+- detailed_prompt: ONLY visual elements, NO text mentions
+- text_overlays: Array of text content to display (will be added via video editing)
+- narration_text: ~{words_per_scene} words for voiceover
+
+Create scenes that describe visuals only, with text as separate overlays."""
 
     def _parse_scenes(
         self,
@@ -133,8 +140,7 @@ Create scenes that:
                 start_time = keyframes[i].timestamp
                 end_time = start_time + sd.get("duration", duration / len(keyframes))
 
-                detailed_prompt = sd.get("detailed_prompt", keyframes[i].prompt)
-
+                detailed_prompt = sd.get("detailed_prompt", keyframes[i].description)
                 detailed_prompt = self._enhance_prompt(
                     detailed_prompt,
                     sd.get("camera_movement", "static"),
@@ -142,6 +148,8 @@ Create scenes that:
                 )
 
                 narration_text = sd.get("narration_text", "")
+
+                text_overlays = self._parse_text_overlays(sd.get("text_overlays", []))
 
                 scenes.append(
                     Scene(
@@ -154,10 +162,31 @@ Create scenes that:
                         narration_text=narration_text,
                         animation_style=sd.get("animation_style", "fade-in"),
                         transition=sd.get("transition", "dissolve"),
+                        text_overlays=text_overlays,
+                        image_overlays=[],
                     )
                 )
 
         return scenes
+
+    def _parse_text_overlays(self, overlays_data: List[dict]) -> List[TextOverlay]:
+        overlays = []
+        for od in overlays_data:
+            if isinstance(od, dict) and od.get("text"):
+                overlays.append(
+                    TextOverlay(
+                        text=od.get("text", ""),
+                        position=od.get("position", "bottom"),
+                        font_size=od.get("font_size", 48),
+                        color=od.get("color", "white"),
+                        stroke_color=od.get("stroke_color", "black"),
+                        stroke_width=od.get("stroke_width", 2),
+                        animation=od.get("animation", "fade"),
+                        start_offset=od.get("start_offset", 0.0),
+                        duration=od.get("duration"),
+                    )
+                )
+        return overlays
 
     def _enhance_prompt(self, prompt: str, camera_movement: str, lighting: str) -> str:
         enhancements = []

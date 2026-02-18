@@ -8,6 +8,7 @@ from app.services.zhipu_video_generator import ZhipuVideoGenerator
 from app.services.minimax_tts import MiniMaxTTS
 from app.services.subtitle_generator import SubtitleGenerator
 from app.services.music_service import MusicService
+from app.services.text_overlay_service import TextOverlayService
 from app.services.decision_logger import DecisionLogger
 import httpx
 import os
@@ -31,6 +32,7 @@ class VideoPipeline:
         self.tts_service = MiniMaxTTS()
         self.subtitle_generator = SubtitleGenerator()
         self.music_service = MusicService()
+        self.text_overlay_service = TextOverlayService()
         self.decision_logger = DecisionLogger()
         self.output_dir = Path("output/videos")
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -89,6 +91,11 @@ class VideoPipeline:
         else:
             stitched_video = await self._stitch_videos(valid_videos, project_id)
 
+        # Apply text overlays
+        video_with_text = await self.text_overlay_service.apply_overlays_to_video(
+            stitched_video, scenes, project_id
+        )
+
         # Generate voice for each scene
         voice_paths = []
         if add_voice:
@@ -110,7 +117,7 @@ class VideoPipeline:
 
         # Combine video with voice and music
         final_video = await self._combine_audio_video(
-            stitched_video, voice_paths, project_id, add_music=add_music
+            video_with_text, voice_paths, project_id, add_music=add_music
         )
 
         # Generate accessible URL
