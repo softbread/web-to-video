@@ -398,6 +398,33 @@ async def rebuild_from_step(request: RebuildStepRequest):
     )
 
 
+@router.get("/projects")
+async def list_projects():
+    async with async_session() as session:
+        from sqlalchemy import select, desc
+
+        result = await session.execute(
+            select(ProjectDB).order_by(desc(ProjectDB.created_at)).limit(50)
+        )
+        projects = result.scalars().all()
+
+        return {
+            "projects": [
+                {
+                    "id": p.id,
+                    "url": p.url,
+                    "status": p.status,
+                    "video_url": p.video_url,
+                    "video_provider": p.video_provider,
+                    "aspect_ratio": p.aspect_ratio,
+                    "duration": p.duration,
+                    "created_at": p.created_at.isoformat() if p.created_at else None,
+                }
+                for p in projects
+            ]
+        }
+
+
 @router.get("/health")
 async def health_check():
     return {"status": "healthy"}

@@ -29,6 +29,17 @@ export interface DecisionLog {
   metadata: any;
 }
 
+export interface Project {
+  id: string;
+  url: string;
+  status: string;
+  video_url: string | null;
+  video_provider?: VideoProvider;
+  aspect_ratio?: AspectRatio;
+  duration?: string;
+  created_at?: string;
+}
+
 export interface ProjectDetails {
   id: string;
   url: string;
@@ -68,6 +79,11 @@ export const api = {
     modified_prompt?: string;
   }): Promise<{ success: boolean; message: string }> => {
     const response = await axios.post(`${API_BASE}/videos/rebuild`, data);
+    return response.data;
+  },
+
+  listProjects: async (): Promise<{ projects: Project[] }> => {
+    const response = await axios.get(`${API_BASE}/projects`);
     return response.data;
   },
 };
